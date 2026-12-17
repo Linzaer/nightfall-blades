@@ -1,0 +1,8 @@
+# Keep asset checksums identical on Windows, macOS and Linux.
+*.svg text eol=lf
+*.png binary
+*.jpg binary
+*.gif binary
+*.woff2 binary
+*.mp3 binary
+*.wav binary

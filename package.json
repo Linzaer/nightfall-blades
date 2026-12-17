@@ -1,0 +1,35 @@
+{
+  "name": "nightfall-blades",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build --base=./ && node tools/offline.mjs",
+    "preview": "vite preview",
+    "audit:release": "node tools/audit-release.mjs && node tools/release-test.mjs",
+    "test": "node tools/freeze-test.mjs && node tools/test.mjs && node tools/roadtest.mjs && node tools/weather-check.mjs && node tools/v7test.mjs",
+    "test:saves": "node tools/save-test.mjs",
+    "test:language": "node tools/language-test.mjs",
+    "test:upgrade": "node tools/upgrade-test.mjs",
+    "test:fx": "node tools/fx-audit.mjs",
+    "test:fx:library": "node tools/fx-audit.mjs --library",
+    "bench:weather": "node tools/weather-bench.mjs",
+    "test:chapter": "node tools/chapter-test.mjs",
+    "test:map": "node tools/map-test.mjs",
+    "test:story": "node tools/night-test.mjs",
+    "test:duet": "node tools/duet-test.mjs"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0",
+    "pixelfx": "file:vendor/pixelfx"
+  },
+  "devDependencies": {
+    "@jsquash/webp": "^1.5.0",
+    "playwright": "^1.53.0",
+    "prettier": "^3.5.0",
+    "sharp": "^0.34.0",
+    "typescript": "^5.8.0",
+    "vite": "^7.0.0"
+  }
+}

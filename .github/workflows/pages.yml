@@ -1,0 +1,104 @@
+name: Check and publish game
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - name: Check build tools
+        run: |
+          google-chrome --version
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - run: npm run build
+      - run: npm run audit:release
+      - run: npm run test:saves -- --offline
+      - run: npm run test:language -- --offline
+      - name: Prepare only web assets
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          mv dist/Nightfall-Blades.html "$RUNNER_TEMP/"
+          test -s dist/index.html && test -s dist/NOTICES.txt && test -s dist/_headers
+          test -z "$(find dist -type f -size +25M -print -quit)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: web-${{ github.sha }}
+          path: dist/
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  deploy:
+    needs: check
+    if: github.repository == 'Linzaer/nightfall-blades' && vars.PAGES_DEPLOY_ENABLED == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://nightfall.linzai.org
+    concurrency:
+      group: nightfall-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install Wrangler
+        run: npm install --prefix "$RUNNER_TEMP/cli" --no-fund --no-audit wrangler@4.169.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: web-${{ github.sha }}
+          path: web
+      - name: Reject outdated releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "Superseded by a newer commit on main."
+            exit 1
+          fi
+      - name: Deploy verified static files
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Missing production API token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing Cloudflare account ID}"
+          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" pages deploy web \
+            --project-name linzaer-nightfall-blades --branch main --commit-hash "$GITHUB_SHA"
+      - name: Verify public game and character artwork
+        run: |
+          for attempt in {1..12}; do
+            if curl -fsS --compressed --max-time 15 "https://nightfall.linzai.org/?v=$GITHUB_SHA" -o "$RUNNER_TEMP/index.html" &&
+              grep -Fq "$(basename web/assets/index-*.js)" "$RUNNER_TEMP/index.html" &&
+              curl -fsS --max-time 20 "https://nightfall.linzai.org/art/duo.webp?v=$GITHUB_SHA" -o "$RUNNER_TEMP/duo.webp" &&
+              cmp -s web/art/duo.webp "$RUNNER_TEMP/duo.webp"; then
+              echo "Production is serving the expected build."
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
