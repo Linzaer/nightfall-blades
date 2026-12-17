@@ -270,3 +270,14 @@ npm run dev
 ## 第三方素材
 
 运行版的版权与许可声明见 [THIRD_PARTY_NOTICES](public/THIRD_PARTY_NOTICES.txt)。PixelFX 的画廊字体未用于游戏，也未打包到 dist。本仓库只保留该字体的[声明](vendor/pixelfx/gallery/fonts/NOTICE.md)。自研代码见 [MIT 许可](LICENSE)，原创美术与剧情见[素材许可](ASSETS.md)。
+
+## 发布离线版
+
+公共仓库的 main 更新后，工作流会检查游戏并部署试玩站。发布正式版时，先同步更新 package.json、package-lock.json 和 src/main.ts 菜单中的版本号，将改动推到公共仓库 main，等检查通过后再为该提交打标签。例如下一版是 0.9.1 时，在公共仓库执行以下命令。
+
+```sh
+git tag v0.9.1
+git push origin v0.9.1
+```
+
+推送 v主版本.次版本.修订号 格式的标签会触发同一工作流。它会核对版本和 main 提交历史，重新构建并测试，然后自动生成发布说明，附上 Nightfall-Blades.html 和 SHA256SUMS.txt。标签不会部署试玩站。已发布的版本请勿移动标签，修复时发布新版本。
